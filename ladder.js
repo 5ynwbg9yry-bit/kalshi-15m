@@ -1,6 +1,6 @@
 /* Trigger ladder card (paper only). Data: https://174-138-87-89.sslip.io/ladder.json every 15 s; fallback = last snapshot in localStorage. */
 (function(){
-const LIVE="https://174-138-87-89.sslip.io/ladder.json", POLL=15000, LS="kalshi_ladder_last", TZ="America/New_York";
+const LIVE="https://174-138-87-89.sslip.io/ladder.json", POLL=15000, LS="kalshi_ladder_last2", TZ="America/New_York";
 const card=document.getElementById("ladder-card"); if(!card) return;
 const COL={"3":"#7a7a74","2.75":"#2f5bd3","2.5":"#1f8a4c","2.25":"#d4a017","2":"#c2410c","1.75":"#8e44ad"};
 const esc=s=>String(s??"").replace(/[&<>]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[m]));
@@ -8,12 +8,16 @@ const money=x=>x==null?"--":(x<0?"−$":"+$")+Math.abs(x).toFixed(2), c$=x=>x==n
 const cls=x=>x==null||x===0?"":(x>0?"up":"dn");
 const dtm=t=>new Date(t*1000).toLocaleString("en-US",{timeZone:TZ,month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
 const dd=t=>new Date(t*1000).toLocaleDateString("en-US",{timeZone:TZ,month:"short",day:"numeric"});
-const label=(m,r)=>(r&&r.live?`<b>${m.toFixed(2).replace(/0$/,"")}×</b> <span class="pill pos">LIVE</span>`:`${m.toFixed(2).replace(/0$/,"")}×${m===3?' <span class="pill">former live</span>':""}`);
-card.innerHTML=`<h2>Trigger ladder · paper <span id="ld-age">connecting…</span></h2>
+let SEL="ALL";
+const label=(m,r)=>(r&&r.live&&SEL==="BTC"?`<b>${m.toFixed(2).replace(/0$/,"")}×</b> <span class="pill pos">LIVE</span>`:`${m.toFixed(2).replace(/0$/,"")}×${m===3?' <span class="pill">former live</span>':""}`);
+card.innerHTML=`<h2>Trigger ladder · paper · all coins <span id="ld-age">connecting…</span></h2>
 <div class="sub" id="ld-intro" style="margin-bottom:12px"></div>
-<h2 style="margin-top:6px">Forward-live paper <span id="ld-fw-sub"></span></h2><div class="scroll" id="ld-fw"></div>
+<div id="ld-sel" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px"></div>
+<h2 style="margin-top:6px">Backfill matrix · P&amp;L per trade by coin × trigger <span id="ld-mbf-sub"></span></h2><div class="scroll" id="ld-mbf"></div>
+<h2 style="margin-top:18px">Forward-live matrix <span id="ld-mfw-sub"></span></h2><div class="scroll" id="ld-mfw"></div>
+<h2 style="margin-top:18px"><span id="ld-selname" style="font-weight:600;color:var(--txt)"></span> · forward-live paper <span id="ld-fw-sub"></span></h2><div class="scroll" id="ld-fw"></div>
 <div id="ld-fwchart" style="margin:10px 0 18px"></div>
-<h2>Backfill (real Kalshi prices) <span id="ld-bf-sub"></span></h2><div class="scroll" id="ld-bf"></div>
+<h2><span id="ld-selname2" style="font-weight:600;color:var(--txt)"></span> · backfill (real Kalshi prices) <span id="ld-bf-sub"></span></h2><div class="scroll" id="ld-bf"></div>
 <div id="ld-bfchart" style="margin:10px 0 6px"></div>
 <div class="sub" id="ld-foot" style="margin-top:8px"></div>`;
 const $=s=>card.querySelector(s);
@@ -41,19 +45,52 @@ function bars(rows,mults){
   return `<div style="display:flex;gap:8px;align-items:flex-end;height:90px;margin-top:8px">`+ms.map((m,i)=>{const v=vals[i]||0,h=Math.round(Math.abs(v)/mx*38);
     return `<div style="flex:1;text-align:center;font-size:11px;color:var(--dim)"><div style="height:42px;display:flex;align-items:flex-end;justify-content:center">${v>0?`<i style="display:block;width:70%;height:${h}px;background:var(--green)"></i>`:""}</div><div style="border-top:1px solid var(--line)"></div><div style="height:42px;display:flex;align-items:flex-start;justify-content:center">${v<0?`<i style="display:block;width:70%;height:${h}px;background:var(--red)"></i>`:""}</div>${m}× <b class="${cls(v)}">${(v*100>=0?"+":"−")+Math.abs(v*100).toFixed(1)}¢</b></div>`}).join("")+`</div><div class="sub">P&amp;L per trade</div>`;
 }
+function matrix(d,per){
+  const ms=d.mults.slice().sort((a,b)=>b-a), cs=d.coins.concat(["ALL"]);
+  const cell=(c,m)=>{const r=((d.by_coin[c]||{})[per]||{}).rows; const x=r&&r[String(m)]; if(!x||!x.trades) return `<td class="r muted">--</td>`;
+    const v=x.pnl_per_trade*100, live=(c==="BTC"&&m===d.live_mult);
+    return `<td class="r ${cls(x.pnl_per_trade)}" style="${live?"outline:2px solid var(--green);outline-offset:-2px;":""}">${(v>=0?"+":"−")+Math.abs(v).toFixed(1)}¢<div class="muted" style="font-size:11px">${money(x.pnl)} · ${x.trades}</div></td>`};
+  return `<table><thead><tr><th>Coin</th>${ms.map(m=>`<th class="r">${m}×${m===d.live_mult?" ●":""}</th>`).join("")}</tr></thead><tbody>`+
+    cs.map(c=>`<tr style="${c===SEL?"background:var(--ybg)":""}"><td><b style="cursor:pointer" data-coin="${c}">${c==="ALL"?"All coins":c}</b>${c==="BTC"?' <span class="pill pos">LIVE</span>':""}</td>${ms.map(m=>cell(c,m)).join("")}</tr>`).join("")+`</tbody></table>`;
+}
+function selbar(d){
+  $("#ld-sel").innerHTML=["ALL"].concat(d.coins).map(c=>`<button data-coin="${c}" style="cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:3px 12px;font:inherit;font-size:13px;background:${c===SEL?"var(--accent)":"var(--card)"};color:${c===SEL?"#fff":"var(--txt)"}">${c==="ALL"?"All coins":c}</button>`).join("");
+}
+let LASTD=null;
 function draw(d,stale){
-  const bf=d.backfill||{}, fw=d.forward||{};
+  LASTD=d; const live=d.live_coin||"BTC";
   $("#ld-age").textContent=stale?"showing last saved snapshot":"updated "+new Date(d.ts*1000).toLocaleTimeString("en-US",{timeZone:TZ,hour:"numeric",minute:"2-digit",second:"2-digit"})+" ET";
-  $("#ld-intro").innerHTML=`Same scanner trigger as the live bot (Coinbase 15m candle in a ranging market, body ≥ N× the prior-20 average, fade it), run at six strengths side by side. <b>${d.live_mult}× is the one trading real money</b>; the others are paper only (1 contract, entry at the first real ask, chase, ${Math.round(d.cap*100)}¢ cap, take profit ${Math.round(d.tp*100)}¢, else Kalshi settlement). Win % counts trades with P&amp;L above zero. No orders are placed by any of these rows.`;
-  const fr=fw.rows||{}, nfw=Object.values(fr).reduce((a,r)=>a+r.trades+r.triggers,0);
-  $("#ld-fw-sub").textContent=fw.start_ts?`since ${dtm(fw.start_ts)} ET · live paper, logged at each window open`:"";
-  $("#ld-fw").innerHTML=nfw||fw.start_ts?table(fr,d.mults):"";
+  $("#ld-intro").innerHTML=`The live bot's trigger (Coinbase 15m candle in a ranging market, body ≥ N× the prior-20 average, fade it) watched on <b>${d.coins.length} coins</b> (${d.coins.join(", ")}) at six strengths. <b>Only ${live} at ${d.live_mult}× trades real money</b>; every other row is paper only (1 contract, entry at the first real ask, chase, ${Math.round(d.cap*100)}¢ cap, take profit ${Math.round(d.tp*100)}¢, else Kalshi settlement). Win % counts trades with P&amp;L above zero. No orders are placed by any of these rows.`;
+  selbar(d);
+  const nm=SEL==="ALL"?"All coins":SEL; $("#ld-selname").textContent=nm; $("#ld-selname2").textContent=nm;
+  const bc=d.by_coin[SEL]||{backfill:{rows:{}},forward:{rows:{}}}, bf=bc.backfill, fw=bc.forward;
+  $("#ld-mbf-sub").textContent=bf&&d.by_coin.ALL.backfill.start_ts?`${dd(d.by_coin.ALL.backfill.start_ts)} → ${dd(d.by_coin.ALL.backfill.end_ts)} · ¢ per trade, then total P&L · trades`:"";
+  $("#ld-mbf").innerHTML=matrix(d,"backfill");
+  $("#ld-mfw-sub").textContent=`BTC since ${dtm(d.forward_start)} ET, other coins since ${dtm(d.forward_start_others)} ET`;
+  $("#ld-mfw").innerHTML=matrix(d,"forward");
+  const fr=(fw&&fw.rows)||{};
+  $("#ld-fw-sub").textContent=fw&&fw.start_ts?`since ${dtm(fw.start_ts)} ET · logged at each window open`:"";
+  $("#ld-fw").innerHTML=table(fr,d.mults);
   $("#ld-fwchart").innerHTML=lines(fr,d.mults,"waiting for the first triggers — the lines draw as paper trades settle")+(Object.values(fr).some(r=>r.trades)?bars(fr,d.mults):"");
-  const br=bf.rows||{};
-  $("#ld-bf-sub").textContent=bf.start_ts?`${dtm(bf.start_ts)} → ${dtm(bf.end_ts)} ET · ${bf.meta&&bf.meta.windows_triggered_ge_1_75||"?"} triggered windows`:"";
+  const br=(bf&&bf.rows)||{};
+  $("#ld-bf-sub").textContent=bf&&bf.start_ts?`${dtm(bf.start_ts)} → ${dtm(bf.end_ts)} ET · ${bf.windows_triggered||"?"} triggered windows`:"";
   $("#ld-bf").innerHTML=table(br,d.mults);
   $("#ld-bfchart").innerHTML=lines(br,d.mults,"backfill not loaded yet")+(Object.values(br).some(r=>r.trades)?bars(br,d.mults):"");
-  const alt=bf.meta&&bf.meta.alt_entry_20s; $("#ld-foot").textContent="Backfill entry = first same-side taker print from 22 s after the open (the bot sees each new market about 22 s in), ≤75¢, TP from Kalshi 1-minute candles; forward entry = the live ask polled every ~2 s. Backfill and forward stats are kept separate."+(alt?" With the cheaper opening print (first 20 s, not reachable live) per trade: "+d.mults.slice().sort((a,b)=>b-a).map(m=>m+"× "+((alt[String(m)]||{}).pnl_per_trade*100).toFixed(1)+"¢").join(", ")+".":"")+" Past results are not a promise of future ones.";
+  const alt=d.alt_entry_20s;
+  $("#ld-foot").textContent="Backfill entry = first same-side taker print from 22 s after the open (the bot sees each new market about 22 s in), ≤75¢, TP from Kalshi 1-minute candles; forward entry = the live ask polled every ~2 s. Backfill and forward stats are kept separate."+(alt?" BTC with the cheaper opening print (first 20 s, not reachable live), per trade: "+d.mults.slice().sort((a,b)=>b-a).map(m=>m+"× "+((alt[String(m)]||{}).pnl_per_trade*100).toFixed(1)+"¢").join(", ")+".":"")+" Past results are not a promise of future ones.";
+  coinsPanel(d);
+}
+card.addEventListener("click",e=>{const c=e.target.closest("[data-coin]"); if(c&&LASTD){SEL=c.dataset.coin; draw(LASTD,false);}});
+// per-coin trigger watch inside the scanner card (#sc-coins is created by scanner.js)
+function coinsPanel(d){
+  const el=document.getElementById("sc-coins"); if(!el) return;
+  const w=d.watch||{}, now=Date.now()/1000, rows=d.coins.map(c=>{const x=w[c]; if(!x) return `<tr><td>${c}</td><td colspan="7" class="muted">no data</td></tr>`;
+    const trig=x.trig_mults||[], hit=trig.length, liveHit=(c===d.live_coin&&trig.includes(d.live_mult));
+    const state=hit?`<b class="${liveHit?"up":""}">TRIGGER ${trig.map(m=>m+"×").join(" ")}</b> → buy ${x.last_side}${liveHit?' <span class="pill pos">LIVE</span>':' <span class="pill">paper</span>'}`:(x.regime==="trending"?'<span class="muted">trending: off</span>':'<span class="muted">watching</span>');
+    const nowp=x.price>=100?x.price.toFixed(2):x.price.toPrecision(4);
+    return `<tr style="${hit?"background:var(--ybg)":""}"><td><b>${c}</b></td><td class="r">${nowp}</td><td class="r">${x.regime}</td><td class="r">${x.last_ratio}×</td><td class="r hide-s">${x.forming_ratio==null?"--":x.forming_ratio+"×"}</td><td>${state}</td><td class="r hide-s">${c$(x.yes_ask)} / ${c$(x.no_ask)}</td><td class="r hide-s">${x.secs_left==null?"--":Math.max(0,x.secs_left)+"s"}</td></tr>`}).join("");
+  const sig=(d.recent||[]).filter(r=>r.type==="signal").slice(0,6).map(r=>`${r.coin||"BTC"} ${r.mult}× → ${r.side} (${dtm(r.ts)})`).join(" · ");
+  el.innerHTML=`<h2>All-coin trigger watch <span>${d.coins.length} Kalshi 15m crypto series · only ${d.live_coin} ${d.live_mult}× is live</span></h2><div class="scroll"><table><thead><tr><th>Coin</th><th class="r">Price</th><th class="r">Regime</th><th class="r">Last candle</th><th class="r hide-s">Forming</th><th>Trigger for the open window</th><th class="r hide-s">YES / NO ask</th><th class="r hide-s">Closes</th></tr></thead><tbody>${rows}</tbody></table></div><div class="sub" style="margin-top:6px">Trigger = last closed 15m candle ≥ N× the prior-20 average body in a ranging market (N = 1.75 to 3). Candle size shown as a multiple of that average.${sig?" Latest paper triggers: "+sig:""}</div>`;
 }
 async function tick(){
   try{const r=await fetch(LIVE,{cache:"no-store"}); if(!r.ok) throw 0; const d=await r.json(); if(!d.ok) throw 0; draw(d,false); try{localStorage.setItem(LS,JSON.stringify(d))}catch(e){}}

@@ -18,6 +18,7 @@ card.innerHTML=`<h2>Live scanner Â· BTC 15-minute <span id="sc-age">connectingâ€
 <div id="sc-nums" class="grid" style="margin-top:0"></div>
 <div id="sc-mkt" style="margin-top:16px"></div>
 <div id="sc-setups" style="margin-top:16px"></div>
+<div id="sc-coins" style="margin-top:16px"></div>
 <div id="sc-paper" style="margin-top:16px"></div>
 <div id="sc-pos" style="margin-top:16px"></div>
 <h2 style="margin-top:18px">Recent scanner decisions <span>state changes only</span></h2><div class="feed" id="sc-feed"></div>
