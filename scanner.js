@@ -73,11 +73,11 @@ function render(){
     const wr=L.wr!=null?Math.round(L.wr*100)+"%":"—";
     const extra=[L.n?`${L.n} trade${L.n===1?"":"s"}`:null, L.skips?`${L.skips} skipped`:null, L.cancels?`${L.cancels} cancelled`:null].filter(Boolean).join(" · ");
     return `<tr><td><b>${id}</b> ${esc(label)}</td><td class="r">${L.n||0}</td><td class="r">${rec}</td><td class="r">${wr}</td><td class="r ${pnl>0?"up":pnl<0?"dn":""}">${pnlTxt}</td></tr>`+(extra?``:``)};
-  const names={A:"open ask (~10s), 3× ranging",B:"first-minute ask, 3× ranging",C:"48¢ rest (print ≤48¢ before 3 min left), 3× ranging",D:"filtered (wick≥10%, gap<0.3, ≥2.5×, ask≤48¢) paper only"};
+  const names={A:"open ask (~10s), 2.5× ranging",B:"first-minute ask, 2.5× ranging",C:"48¢ rest (print ≤48¢ before 3 min left), 2.5× ranging",D:"filtered (wick≥10%, gap<0.3, ≥2.5×, ask≤48¢) paper only"};
   let live="";
   (P.open||[]).forEach(o=>{live+=`<div>Open ${esc(o.leg||"")} paper: <b>buy ${esc(o.side)}</b> ${esc((o.ticker||"").slice(-4))} at ${c$(o.px)} (fee ${(o.fee||0).toFixed(3)}) · hold to settlement${o.bid!=null?" · bid now "+c$(o.bid):""}</div>`});
   if(P.pending){const q=P.pending;live+=`<div>Window ${esc((q.ticker||"").slice(-4))}: waiting to lock ${q.a_locked?"":"A "}${q.b_locked?"":"B "}C=${esc(q.c_state||"watching")} · last quote ${q.last_ask!=null?c$(q.last_ask):"—"}</div>`}
-  if(!live) live='<div class="muted">No open paper trade. A 3× range fade will log A / B / C side by side (no orders).</div>';
+  if(!live) live='<div class="muted">No open paper trade. A 2.5× range fade will log A / B / C side by side (no orders).</div>';
   const rows=(P.recent||[]).filter(r=>r.type!=="signal").slice(0,10).map(r=>{
     const lab=(r.leg||"")+" "+(r.type||"");
     let txt="";
@@ -88,7 +88,7 @@ function render(){
     const cls=r.type==="settle"?(r.won?"win":"loss"):(r.type==="skip"||r.type==="cancel"?"warn":"");
     return `<div class="it"><div class="h"><span class="tag ${cls}">${esc(lab.trim())}</span><span class="t">${txt}</span><span class="tm">${r.ts?tm(r.ts):""}</span></div></div>`;
   }).join("");
-  $("#sc-paper").innerHTML=`<h2>Paper track record · 3× range fade <span>A / B / C / D · 1 contract · official settlement · no orders</span></h2>
+  $("#sc-paper").innerHTML=`<h2>Paper track record · 2.5× range fade (3× before 11:45 AM ET Nov 28) <span>A / B / C / D · 1 contract · official settlement · no orders</span></h2>
     <div class="scroll"><table><thead><tr><th>Leg</th><th class="r">Trades</th><th class="r">W–L</th><th class="r">Win rate</th><th class="r">P&amp;L</th></tr></thead><tbody>
     ${row("A",names.A)+row("B",names.B)+row("C",names.C)+row("D",names.D)}</tbody></table></div>
     <div class="sub" style="margin:8px 0">${esc(P.fee_note||"A/B taker fee 0.07·p·(1−p); C maker fee 0 if the series is quadratic.")}</div>
@@ -96,7 +96,7 @@ function render(){
 
   $("#sc-pos").innerHTML=`<h2>Open positions <span>cash-out 90¢ (95¢ when confident) · TRAMA exit</span></h2>`+(d.positions.length?`<div class="scroll"><table><thead><tr><th>Market</th><th>Strategy</th><th>Side</th><th class="r">Entry</th><th class="r">Qty</th><th class="r">Bid now</th><th>Cash-out</th><th>Early exit</th></tr></thead><tbody>${d.positions.map(p=>`<tr><td>${esc(p.ticker.replace("KX","").replace("15M-26",""))}</td><td>${esc(p.strategy)}</td><td>${esc(p.side.toUpperCase())}</td><td class="r">${c$(p.entry)}</td><td class="r">${(+p.count).toFixed(1)}</td><td class="r">${c$(p.bid)}</td><td>90¢ / 95¢</td><td>${esc(p.trama_exit)}${p.trama_against?" "+pill("TRAMA against","neg"):""}${p.settling?" "+pill("settling"):""}</td></tr>`).join("")}</tbody></table></div>`:'<div class="muted">No open position. The bot is flat and scanning.</div>');
   $("#sc-feed").innerHTML=(d.events||[]).slice(0,12).map(e=>`<div class="it"><div class="h"><span class="tag ${e.kind==="gate"&&/ALLOWED/.test(e.text)?"win":e.kind==="gate"?"warn":""}">${esc(e.kind)}</span><span class="t">${esc(e.text)}</span><span class="tm">${tm(e.ts)}</span></div></div>`).join("")||'<div class="muted">no decisions logged yet</div>';
-  $("#sc-foot").textContent="Read-only: this panel and its server use public market data only and place no orders. The 3× range fade is paper-logged at the first-minute Kalshi ask (skipped above 75¢) and held to the official result. Candles are Coinbase BTC-USD (Kalshi settles on CF Benchmarks, so the two can differ by a few dollars). Trend-break entries are off; breaks are still drawn.";
+  $("#sc-foot").textContent="Read-only: this panel and its server use public market data only and place no orders. The 2.5× range fade (3× before 11:45 AM ET Nov 28) is paper-logged at the first-minute Kalshi ask (skipped above 75¢) and held to the official result. Candles are Coinbase BTC-USD (Kalshi settles on CF Benchmarks, so the two can differ by a few dollars). Trend-break entries are off; breaks are still drawn.";
   drawChart(d); tick();
 }
 function tick(){
