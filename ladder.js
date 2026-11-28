@@ -2,20 +2,25 @@
 (function(){
 const LIVE="https://174-138-87-89.sslip.io/ladder.json", POLL=15000, LS="kalshi_ladder_last2", TZ="America/New_York";
 const card=document.getElementById("ladder-card"); if(!card) return;
-const COL={"3":"#7a7a74","2.75":"#2f5bd3","2.5":"#1f8a4c","2.25":"#d4a017","2":"#c2410c","1.75":"#8e44ad",vcont:"#0e7490",wicky:"#be185d"};
+const COL={"3":"#7a7a74","2.75":"#2f5bd3","2.5":"#1f8a4c","2.25":"#d4a017","2":"#c2410c","1.75":"#8e44ad",vcont:"#0e7490",wicky:"#be185d",lim_m2_2:"#0369a1",lim_m3_2:"#7c3aed",lim_50_2:"#b45309"};
 const EXTRA={vcont:"video: continuation",wicky:"fade wicky only"};
-const rowIds=d=>(d.mults||[]).slice().sort((a,b)=>b-a).concat(d.extra_ids||["vcont","wicky"]);
-const isExtra=m=>!!(EXTRA[m]||EXTRA[String(m)]);
+const LIMIT={lim_m2_2:"limit −2¢ / 2m",lim_m3_2:"limit −3¢ / 2m",lim_50_2:"limit 50¢ / 2m"};
+const rowIds=d=>(d.mults||[]).slice().sort((a,b)=>b-a).concat(d.extra_ids||["vcont","wicky"]).concat(d.limit_ids||Object.keys(LIMIT));
+const isExtra=m=>!!(EXTRA[m]||EXTRA[String(m)]||LIMIT[m]||LIMIT[String(m)]);
 const esc=s=>String(s??"").replace(/[&<>]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[m]));
 const money=x=>x==null?"--":(x<0?"−$":"+$")+Math.abs(x).toFixed(2), c$=x=>x==null?"--":(x*100).toFixed(1)+"¢", pct=x=>x==null?"--":(x*100).toFixed(1)+"%";
 const cls=x=>x==null||x===0?"":(x>0?"up":"dn");
 const dtm=t=>new Date(t*1000).toLocaleString("en-US",{timeZone:TZ,month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
 const dd=t=>new Date(t*1000).toLocaleDateString("en-US",{timeZone:TZ,month:"short",day:"numeric"});
 let SEL="ALL";
-const label=(m,r)=>{if(isExtra(m)) return `<b>${esc((r&&r.label)||EXTRA[m]||m)}</b> <span class="pill">paper</span>`; const n=+m; return (r&&r.live&&SEL==="BTC"?`<b>${n.toFixed(2).replace(/0$/,"")}×</b> <span class="pill pos">LIVE</span>`:`${n.toFixed(2).replace(/0$/,"")}×${n===3?' <span class="pill">former live</span>':""}`);};
+const label=(m,r)=>{if(isExtra(m)) return `<b>${esc((r&&r.label)||EXTRA[m]||LIMIT[m]||m)}</b> <span class="pill">paper</span>`; const n=+m; return (r&&r.live&&SEL==="BTC"?`<b>${n.toFixed(2).replace(/0$/,"")}×</b> <span class="pill pos">LIVE</span>`:`${n.toFixed(2).replace(/0$/,"")}×${n===3?' <span class="pill">former live</span>':""}`);};
 card.innerHTML=`<h2>Trigger ladder · paper · all coins <span id="ld-age">connecting…</span></h2>
 <div class="sub" id="ld-intro" style="margin-bottom:12px"></div>
 <div id="ld-sel" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px"></div>
+<h2 style="margin-top:6px">Maker limits vs taking the ask · 2.5× fade <span>paper only · maker fee 0</span></h2>
+<div class="sub" id="ld-mk-intro" style="margin-bottom:8px"></div>
+<div class="scroll" id="ld-mk"></div>
+<div class="sub" id="ld-mk-at" style="margin:8px 0 16px"></div>
 <h2 style="margin-top:6px">Backfill matrix · P&amp;L per trade by coin × trigger <span id="ld-mbf-sub"></span></h2><div class="scroll" id="ld-mbf"></div>
 <h2 style="margin-top:18px">Forward-live matrix <span id="ld-mfw-sub"></span></h2><div class="scroll" id="ld-mfw"></div>
 <h2 style="margin-top:18px"><span id="ld-selname" style="font-weight:600;color:var(--txt)"></span> · forward-live paper <span id="ld-fw-sub"></span></h2><div class="scroll" id="ld-fw"></div>
@@ -60,13 +65,45 @@ function matrix(d,per){
 function selbar(d){
   $("#ld-sel").innerHTML=["ALL"].concat(d.coins).map(c=>`<button data-coin="${c}" style="cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:3px 12px;font:inherit;font-size:13px;background:${c===SEL?"var(--accent)":"var(--card)"};color:${c===SEL?"#fff":"var(--txt)"}">${c==="ALL"?"All coins":c}</button>`).join("");
 }
+
+function makerTable(d,coin){
+  const M=d.maker||{}, R=M.rows||{};
+  const order=[["taker",0,"ioc","taker (live rule)"],["ask-2",2,"through","limit −2¢ / 2m"],["ask-3",2,"through","limit −3¢ / 2m"],["fix50",2,"through","limit 50¢ / 2m"],
+               ["ask-1",2,"through","limit −1¢ / 2m"],["ask-1",5,"through","limit −1¢ / 5m"],["ask-1",10,"through","limit −1¢ / 10m"],
+               ["ask-2",5,"through","limit −2¢ / 5m"],["ask-2",10,"through","limit −2¢ / 10m"],
+               ["ask-3",5,"through","limit −3¢ / 5m"],["ask-3",10,"through","limit −3¢ / 10m"],
+               ["fix48",2,"through","limit 48¢ / 2m"],["fix48",5,"through","limit 48¢ / 5m"],["fix48",10,"through","limit 48¢ / 10m"],
+               ["fix50",5,"through","limit 50¢ / 5m"],["fix50",10,"through","limit 50¢ / 10m"]];
+  const get=(leg,N,md)=>R[coin+"|"+leg+"|"+N+"|"+md];
+  const taker=get("taker",0,"ioc");
+  const cell=(r,k,pp)=>{const v=r&&r[k]; if(v==null) return "--"; if(k==="fill_rate"||k.indexOf("wr_")==0) return (v*100).toFixed(1)+"%"; if(k.indexOf("cpt")==0||k==="cf_miss_cpt") return (v>=0?"+":"−")+Math.abs(v).toFixed(2)+"¢"; if(k[0]==="t") return (v>=0?"+":"−")+Math.abs(v).toFixed(2); return v;};
+  const chosen={"limit −2¢ / 2m":1,"limit −3¢ / 2m":1,"limit 50¢ / 2m":1};
+  let html=`<table><thead><tr><th>Setup</th><th class="r">Posted</th><th class="r">Fill %</th><th class="r">WR fill</th><th class="r">WR miss</th><th class="r">¢/fill</th><th class="r hide-s">t fill</th><th class="r">¢/trigger</th><th class="r">t</th><th class="r hide-s">vs taker</th><th class="r">P&amp;L</th></tr></thead><tbody>`;
+  order.forEach(([leg,N,md,lab])=>{
+    const r=get(leg,N,md); if(!r) return;
+    const vs=taker&&r.cpt_trigger!=null&&taker.cpt_trigger!=null? r.cpt_trigger-taker.cpt_trigger:null;
+    const hl=chosen[lab]?' style="background:var(--ybg)"':'';
+    html+=`<tr${hl}><td>${chosen[lab]?"<b>"+lab+"</b> <span class='pill'>forward</span>":esc(lab)}</td><td class="r">${r.posted}</td><td class="r">${cell(r,"fill_rate")}</td><td class="r">${cell(r,"wr_filled")}</td><td class="r">${cell(r,"wr_missed")}</td><td class="r ${cls(r.cpt_filled)}">${cell(r,"cpt_filled")}</td><td class="r hide-s">${cell(r,"t_filled")}</td><td class="r ${cls(r.cpt_trigger)}">${cell(r,"cpt_trigger")}</td><td class="r">${cell(r,"t_trigger")}</td><td class="r hide-s ${cls(vs)}">${vs==null?"--":((vs>=0?"+":"−")+Math.abs(vs).toFixed(2)+"¢")}</td><td class="r ${cls(r.pnl_per_trigger)}">${money(r.pnl_per_trigger)}</td></tr>`;
+  });
+  html+="</tbody></table>";
+  return html;
+}
+function makerAtNote(d,coin){
+  const R=(d.maker||{}).rows||{}, labs=[["ask-2",2,"limit −2¢ / 2m"],["ask-3",2,"limit −3¢ / 2m"],["fix50",2,"limit 50¢ / 2m"]];
+  const bits=labs.map(([leg,N,lab])=>{const r=R[coin+"|"+leg+"|"+N+"|at"]; if(!r) return null; return lab+": fill "+(r.fill_rate*100).toFixed(1)+"%, "+(r.cpt_trigger>=0?"+":"−")+Math.abs(r.cpt_trigger).toFixed(2)+"¢/trig (t "+(r.t_trigger>=0?"+":"−")+Math.abs(r.t_trigger).toFixed(2)+")";}).filter(Boolean);
+  return bits.length?"At-price fills (less conservative: also count an opposite-side taker print at the exact bid): "+bits.join(" · ")+".":"";
+}
 let LASTD=null;
 function draw(d,stale){
   LASTD=d; const live=d.live_coin||"BTC";
   $("#ld-age").textContent=stale?"showing last saved snapshot":"updated "+new Date(d.ts*1000).toLocaleTimeString("en-US",{timeZone:TZ,hour:"numeric",minute:"2-digit",second:"2-digit"})+" ET";
-  $("#ld-intro").innerHTML=`The live bot's trigger (Coinbase 15m candle in a ranging market, body ≥ N× the prior-20 average, fade it) watched on <b>${d.coins.length} coins</b> (${d.coins.join(", ")}) at six strengths, plus two paper-only rows from a 15-minute candle video: <b>video: continuation</b> (a clean ≥2× impulse that breaks structure with the 15m EMA50, bet WITH the move) and <b>fade wicky only</b> (the 2.5× fade, only when the trigger candle has wicks over 20% of its range). <b>Only ${live} at ${d.live_mult}× trades real money</b>; every other row is paper only (1 contract, entry at the first real ask, chase, ${Math.round(d.cap*100)}¢ cap, take profit ${Math.round(d.tp*100)}¢, else Kalshi settlement). Win % counts trades with P&amp;L above zero. No orders are placed by any of these rows.`;
+  $("#ld-intro").innerHTML=`The live bot's trigger (Coinbase 15m candle in a ranging market, body ≥ N× the prior-20 average, fade it) watched on <b>${d.coins.length} coins</b> (${d.coins.join(", ")}) at six strengths, plus two paper-only rows from a 15-minute candle video: <b>video: continuation</b> (a clean ≥2× impulse that breaks structure with the 15m EMA50, bet WITH the move) and <b>fade wicky only</b> (the 2.5× fade, only when the trigger candle has wicks over 20% of its range). Three more paper rows rest a maker bid on the 2.5× fade (limit −2¢, −3¢, or a fixed 50¢, cancelled 2 minutes after the open; fill only if a print trades 1¢ through the bid). <b>Only ${live} at ${d.live_mult}× trades real money</b>; every other row is paper only (taker rows: 1 contract at the first real ask, chase, ${Math.round(d.cap*100)}¢ cap; take profit ${Math.round(d.tp*100)}¢, else Kalshi settlement). Win % counts trades with P&amp;L above zero. No orders are placed by any of these rows.`;
   selbar(d);
   const nm=SEL==="ALL"?"All coins":SEL; $("#ld-selname").textContent=nm; $("#ld-selname2").textContent=nm;
+  const mkCoin=SEL==="ALL"?"ALL":SEL;
+  $("#ld-mk-intro").textContent="Same 2.5× ranging-fade windows as the ladder. A limit is posted at open+22s only if it sits strictly below the opening ask and at or under 75¢ (so 50¢ posts on about half the windows). Conservative fill = a print of our side at least 1¢ through the bid (queue-safe). Missed triggers count as 0. All nine series are fee_type quadratic, maker fee 0; taker fee is 0.07·p·(1−p). Highlighted rows are the ones now paper-trading forward."; 
+  $("#ld-mk").innerHTML=d.maker&&d.maker.rows?makerTable(d,mkCoin):"<div class='muted'>maker backfill not loaded</div>";
+  $("#ld-mk-at").textContent=makerAtNote(d,mkCoin);
   const bc=d.by_coin[SEL]||{backfill:{rows:{}},forward:{rows:{}}}, bf=bc.backfill, fw=bc.forward;
   $("#ld-mbf-sub").textContent=bf&&d.by_coin.ALL.backfill.start_ts?`${dd(d.by_coin.ALL.backfill.start_ts)} → ${dd(d.by_coin.ALL.backfill.end_ts)} · ¢ per trade, then total P&L · trades`:"";
   $("#ld-mbf").innerHTML=matrix(d,"backfill");
