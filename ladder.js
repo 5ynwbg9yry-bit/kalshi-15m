@@ -2,14 +2,17 @@
 (function(){
 const LIVE="https://174-138-87-89.sslip.io/ladder.json", POLL=15000, LS="kalshi_ladder_last2", TZ="America/New_York";
 const card=document.getElementById("ladder-card"); if(!card) return;
-const COL={"3":"#7a7a74","2.75":"#2f5bd3","2.5":"#1f8a4c","2.25":"#d4a017","2":"#c2410c","1.75":"#8e44ad"};
+const COL={"3":"#7a7a74","2.75":"#2f5bd3","2.5":"#1f8a4c","2.25":"#d4a017","2":"#c2410c","1.75":"#8e44ad",vcont:"#0e7490",wicky:"#be185d"};
+const EXTRA={vcont:"video: continuation",wicky:"fade wicky only"};
+const rowIds=d=>(d.mults||[]).slice().sort((a,b)=>b-a).concat(d.extra_ids||["vcont","wicky"]);
+const isExtra=m=>!!(EXTRA[m]||EXTRA[String(m)]);
 const esc=s=>String(s??"").replace(/[&<>]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[m]));
 const money=x=>x==null?"--":(x<0?"−$":"+$")+Math.abs(x).toFixed(2), c$=x=>x==null?"--":(x*100).toFixed(1)+"¢", pct=x=>x==null?"--":(x*100).toFixed(1)+"%";
 const cls=x=>x==null||x===0?"":(x>0?"up":"dn");
 const dtm=t=>new Date(t*1000).toLocaleString("en-US",{timeZone:TZ,month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
 const dd=t=>new Date(t*1000).toLocaleDateString("en-US",{timeZone:TZ,month:"short",day:"numeric"});
 let SEL="ALL";
-const label=(m,r)=>(r&&r.live&&SEL==="BTC"?`<b>${m.toFixed(2).replace(/0$/,"")}×</b> <span class="pill pos">LIVE</span>`:`${m.toFixed(2).replace(/0$/,"")}×${m===3?' <span class="pill">former live</span>':""}`);
+const label=(m,r)=>{if(isExtra(m)) return `<b>${esc((r&&r.label)||EXTRA[m]||m)}</b> <span class="pill">paper</span>`; const n=+m; return (r&&r.live&&SEL==="BTC"?`<b>${n.toFixed(2).replace(/0$/,"")}×</b> <span class="pill pos">LIVE</span>`:`${n.toFixed(2).replace(/0$/,"")}×${n===3?' <span class="pill">former live</span>':""}`);};
 card.innerHTML=`<h2>Trigger ladder · paper · all coins <span id="ld-age">connecting…</span></h2>
 <div class="sub" id="ld-intro" style="margin-bottom:12px"></div>
 <div id="ld-sel" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px"></div>
@@ -22,7 +25,7 @@ card.innerHTML=`<h2>Trigger ladder · paper · all coins <span id="ld-age">conne
 <div class="sub" id="ld-foot" style="margin-top:8px"></div>`;
 const $=s=>card.querySelector(s);
 function table(rows,mults,note){
-  const ms=mults.slice().sort((a,b)=>b-a);
+  const ms=mults;
   return `<table><thead><tr><th>Trigger</th><th class="r">Trig/day</th><th class="r">Trades</th><th class="r">Win %</th><th class="r hide-s">TP hits</th><th class="r">Avg entry</th><th class="r">P&amp;L</th><th class="r">Per trade</th></tr></thead><tbody>`+
   ms.map(m=>{const r=rows[String(m)]||rows[m]; if(!r) return ""; return `<tr><td>${label(m,r)}</td><td class="r">${r.trig_per_day==null?"--":r.trig_per_day}</td><td class="r">${r.trades}${r.open?` <span class="muted">(+${r.open} open)</span>`:""}</td><td class="r">${pct(r.wr)}</td><td class="r hide-s">${r.tp}</td><td class="r">${c$(r.avg_entry)}</td><td class="r ${cls(r.pnl)}">${money(r.pnl)}</td><td class="r ${cls(r.pnl_per_trade)}">${r.pnl_per_trade==null?"--":(r.pnl_per_trade*100>=0?"+":"−")+Math.abs(r.pnl_per_trade*100).toFixed(1)+"¢"}</td></tr>`}).join("")+`</tbody></table>`;
 }
@@ -37,20 +40,21 @@ function lines(rows,mults,empty){
   s+=`<text x="${L}" y="${H-6}" font-size="10" fill="var(--dim)">${dd(x0)}</text><text x="${W-R}" y="${H-6}" text-anchor="end" font-size="10" fill="var(--dim)">${dd(x1)}</text>`;
   mults.forEach(m=>{const r=rows[String(m)]; if(!r||!r.curve.length) return; const pts=[[x0,0]].concat(r.curve).map(p=>`${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`).join(" ");
     s+=`<polyline fill="none" stroke="${COL[String(m)]||"#999"}" stroke-width="${r.live?3:1.6}" points="${pts}"/>`});
-  s+=`</svg><div class="sub" style="margin-top:4px">`+mults.slice().sort((a,b)=>b-a).map(m=>`<b style="color:${COL[String(m)]}">━</b> ${m}×`).join(" &nbsp; ")+` &nbsp; cumulative P&amp;L, 1 contract per trigger</div>`;
+  const ids=mults.slice(); s+=`</svg><div class="sub" style="margin-top:4px">`+ids.map(m=>`<b style="color:${COL[String(m)]||"#999"}">━</b> ${isExtra(m)?(EXTRA[m]||m):m+"×"}`).join(" &nbsp; ")+` &nbsp; cumulative P&amp;L, 1 contract per trigger</div>`;
   return s;
 }
 function bars(rows,mults){
-  const ms=mults.slice().sort((a,b)=>b-a), vals=ms.map(m=>(rows[String(m)]||{}).pnl_per_trade), mx=Math.max(0.01,...vals.map(v=>Math.abs(v||0)));
+  const ms=mults.slice(), vals=ms.map(m=>(rows[String(m)]||{}).pnl_per_trade), mx=Math.max(0.01,...vals.map(v=>Math.abs(v||0)));
   return `<div style="display:flex;gap:8px;align-items:flex-end;height:90px;margin-top:8px">`+ms.map((m,i)=>{const v=vals[i]||0,h=Math.round(Math.abs(v)/mx*38);
-    return `<div style="flex:1;text-align:center;font-size:11px;color:var(--dim)"><div style="height:42px;display:flex;align-items:flex-end;justify-content:center">${v>0?`<i style="display:block;width:70%;height:${h}px;background:var(--green)"></i>`:""}</div><div style="border-top:1px solid var(--line)"></div><div style="height:42px;display:flex;align-items:flex-start;justify-content:center">${v<0?`<i style="display:block;width:70%;height:${h}px;background:var(--red)"></i>`:""}</div>${m}× <b class="${cls(v)}">${(v*100>=0?"+":"−")+Math.abs(v*100).toFixed(1)}¢</b></div>`}).join("")+`</div><div class="sub">P&amp;L per trade</div>`;
+    return `<div style="flex:1;text-align:center;font-size:11px;color:var(--dim)"><div style="height:42px;display:flex;align-items:flex-end;justify-content:center">${v>0?`<i style="display:block;width:70%;height:${h}px;background:var(--green)"></i>`:""}</div><div style="border-top:1px solid var(--line)"></div><div style="height:42px;display:flex;align-items:flex-start;justify-content:center">${v<0?`<i style="display:block;width:70%;height:${h}px;background:var(--red)"></i>`:""}</div>${isExtra(m)?esc(EXTRA[m]||m):m+"×"} <b class="${cls(v)}">${(v*100>=0?"+":"−")+Math.abs(v*100).toFixed(1)}¢</b></div>`}).join("")+`</div><div class="sub">P&amp;L per trade</div>`;
 }
 function matrix(d,per){
-  const ms=d.mults.slice().sort((a,b)=>b-a), cs=d.coins.concat(["ALL"]);
+  const ms=rowIds(d), cs=d.coins.concat(["ALL"]);
+  const head=m=>isExtra(m)?esc((d.extra_labels&&d.extra_labels[m])||EXTRA[m]||m):`${m}×${m===d.live_mult?" ●":""}`;
   const cell=(c,m)=>{const r=((d.by_coin[c]||{})[per]||{}).rows; const x=r&&r[String(m)]; if(!x||!x.trades) return `<td class="r muted">--</td>`;
     const v=x.pnl_per_trade*100, live=(c==="BTC"&&m===d.live_mult);
     return `<td class="r ${cls(x.pnl_per_trade)}" style="${live?"outline:2px solid var(--green);outline-offset:-2px;":""}">${(v>=0?"+":"−")+Math.abs(v).toFixed(1)}¢<div class="muted" style="font-size:11px">${money(x.pnl)} · ${x.trades}</div></td>`};
-  return `<table><thead><tr><th>Coin</th>${ms.map(m=>`<th class="r">${m}×${m===d.live_mult?" ●":""}</th>`).join("")}</tr></thead><tbody>`+
+  return `<table><thead><tr><th>Coin</th>${ms.map(m=>`<th class="r">${head(m)}</th>`).join("")}</tr></thead><tbody>`+
     cs.map(c=>`<tr style="${c===SEL?"background:var(--ybg)":""}"><td><b style="cursor:pointer" data-coin="${c}">${c==="ALL"?"All coins":c}</b>${c==="BTC"?' <span class="pill pos">LIVE</span>':""}</td>${ms.map(m=>cell(c,m)).join("")}</tr>`).join("")+`</tbody></table>`;
 }
 function selbar(d){
@@ -60,7 +64,7 @@ let LASTD=null;
 function draw(d,stale){
   LASTD=d; const live=d.live_coin||"BTC";
   $("#ld-age").textContent=stale?"showing last saved snapshot":"updated "+new Date(d.ts*1000).toLocaleTimeString("en-US",{timeZone:TZ,hour:"numeric",minute:"2-digit",second:"2-digit"})+" ET";
-  $("#ld-intro").innerHTML=`The live bot's trigger (Coinbase 15m candle in a ranging market, body ≥ N× the prior-20 average, fade it) watched on <b>${d.coins.length} coins</b> (${d.coins.join(", ")}) at six strengths. <b>Only ${live} at ${d.live_mult}× trades real money</b>; every other row is paper only (1 contract, entry at the first real ask, chase, ${Math.round(d.cap*100)}¢ cap, take profit ${Math.round(d.tp*100)}¢, else Kalshi settlement). Win % counts trades with P&amp;L above zero. No orders are placed by any of these rows.`;
+  $("#ld-intro").innerHTML=`The live bot's trigger (Coinbase 15m candle in a ranging market, body ≥ N× the prior-20 average, fade it) watched on <b>${d.coins.length} coins</b> (${d.coins.join(", ")}) at six strengths, plus two paper-only rows from a 15-minute candle video: <b>video: continuation</b> (a clean ≥2× impulse that breaks structure with the 15m EMA50, bet WITH the move) and <b>fade wicky only</b> (the 2.5× fade, only when the trigger candle has wicks over 20% of its range). <b>Only ${live} at ${d.live_mult}× trades real money</b>; every other row is paper only (1 contract, entry at the first real ask, chase, ${Math.round(d.cap*100)}¢ cap, take profit ${Math.round(d.tp*100)}¢, else Kalshi settlement). Win % counts trades with P&amp;L above zero. No orders are placed by any of these rows.`;
   selbar(d);
   const nm=SEL==="ALL"?"All coins":SEL; $("#ld-selname").textContent=nm; $("#ld-selname2").textContent=nm;
   const bc=d.by_coin[SEL]||{backfill:{rows:{}},forward:{rows:{}}}, bf=bc.backfill, fw=bc.forward;
@@ -70,12 +74,12 @@ function draw(d,stale){
   $("#ld-mfw").innerHTML=matrix(d,"forward");
   const fr=(fw&&fw.rows)||{};
   $("#ld-fw-sub").textContent=fw&&fw.start_ts?`since ${dtm(fw.start_ts)} ET · logged at each window open`:"";
-  $("#ld-fw").innerHTML=table(fr,d.mults);
-  $("#ld-fwchart").innerHTML=lines(fr,d.mults,"waiting for the first triggers — the lines draw as paper trades settle")+(Object.values(fr).some(r=>r.trades)?bars(fr,d.mults):"");
+  const ids=rowIds(d); $("#ld-fw").innerHTML=table(fr,ids);
+  $("#ld-fwchart").innerHTML=lines(fr,ids,"waiting for the first triggers — the lines draw as paper trades settle")+(Object.values(fr).some(r=>r.trades)?bars(fr,ids):"");
   const br=(bf&&bf.rows)||{};
   $("#ld-bf-sub").textContent=bf&&bf.start_ts?`${dtm(bf.start_ts)} → ${dtm(bf.end_ts)} ET · ${bf.windows_triggered||"?"} triggered windows`:"";
-  $("#ld-bf").innerHTML=table(br,d.mults);
-  $("#ld-bfchart").innerHTML=lines(br,d.mults,"backfill not loaded yet")+(Object.values(br).some(r=>r.trades)?bars(br,d.mults):"");
+  $("#ld-bf").innerHTML=table(br,ids);
+  $("#ld-bfchart").innerHTML=lines(br,ids,"backfill not loaded yet")+(Object.values(br).some(r=>r.trades)?bars(br,ids):"");
   const alt=d.alt_entry_20s;
   $("#ld-foot").textContent="Backfill entry = first same-side taker print from 22 s after the open (the bot sees each new market about 22 s in), ≤75¢, TP from Kalshi 1-minute candles; forward entry = the live ask polled every ~2 s. Backfill and forward stats are kept separate."+(alt?" BTC with the cheaper opening print (first 20 s, not reachable live), per trade: "+d.mults.slice().sort((a,b)=>b-a).map(m=>m+"× "+((alt[String(m)]||{}).pnl_per_trade*100).toFixed(1)+"¢").join(", ")+".":"")+" Past results are not a promise of future ones.";
   coinsPanel(d);
