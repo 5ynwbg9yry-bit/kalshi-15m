@@ -196,7 +196,7 @@ function lateBlock(){
     :calls.length?calls.map(lateRow).join(""):`<div class="lt-empty">No late call at T-${esc(d.checkpoint_k)}. Fewer, better calls: most windows are already priced right.</div>`;
   const c=d.calibration||{};
   const cal=`<div class="lt-cal">${calSvg(c)}<div class="lt-cal-t"><div><b>Calibration</b> · ${c.n||0} settled calls</div>
-    ${c.n?`<div>Brier: ours ${c.brier_fair} · market ${c.brier_market} <span class="lt-faint">(lower is better)</span></div>`:`<div class="lt-faint">Fills in as windows settle.</div>`}
+    ${c.n?`<div>Brier: ours ${(+c.brier_fair).toFixed(4)} · market ${(+c.brier_market).toFixed(4)} <span class="lt-faint">(lower is better)</span></div>`:`<div class="lt-faint">Fills in as windows settle.</div>`}
     ${(c.buckets||[]).map(q=>`<div class="lt-faint">${esc(q.bucket)}: said ${q.stated}% → hit ${q.hit}% (n=${q.n})</div>`).join("")}</div></div>`;
   return `<div class="lt-wrap">${head(sub)}${recLine}${body}${nc}${cal}</div>`;
 }
