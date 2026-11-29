@@ -68,6 +68,13 @@ footer{font-size:12px;color:var(--faint);text-align:center;margin-top:24px}
 .wb{display:grid;grid-template-columns:130px 1fr 60px;gap:4px 8px;font-size:12px;align-items:center}
 .wb .t{height:10px;background:var(--line);border-radius:3px;position:relative}.wb .t i{position:absolute;top:0;bottom:0;border-radius:3px}
 .wb .t em{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--faint)}
+
+#callout-card .co-row{padding:12px 0;border-bottom:1px solid var(--line)}
+#callout-card .co-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:2px}
+#callout-card .co-coin{font-size:22px;font-weight:650;letter-spacing:-.02em}
+#callout-card .co-meta{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:6px;font-size:14px;font-variant-numeric:tabular-nums}
+#callout-card .co-warn{margin-top:6px;font-size:12px;color:var(--dim);line-height:1.45}
+#callout-card .co-empty{font-size:17px;font-weight:600;line-height:1.45}
 </style>
 </head>
 <body>
@@ -77,6 +84,7 @@ footer{font-size:12px;color:var(--faint);text-align:center;margin-top:24px}
   <div class="live"><span class="dot" id="dot"></span><span id="upd">loading…</span><span id="clock"></span></div>
 </header>
 
+<div class="card" id="callout-card"></div>
 <div class="card" id="scanner-card"></div>
 <div class="card" id="ladder-card"></div>
 
@@ -401,5 +409,6 @@ fetchData(); setInterval(fetchData,DATA_MS); setInterval(status,1000); setTimeou
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <script src="scanner.js?v=7"></script>
 <script src="ladder.js?v=5"></script>
+<script src="callout.js?v=1"></script>
 </body>
 </html>
