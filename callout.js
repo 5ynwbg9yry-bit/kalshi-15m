@@ -40,7 +40,7 @@ function tickClock(){
   const leftEl=card.querySelector("#co-left");
   if(ageEl) ageEl.textContent=age(LAST.ts)+(STALE?" · cached":"");
   if(leftEl) leftEl.textContent=leftLabel(LAST);
-  card.querySelectorAll("[data-cd]").forEach(el=>{const t=+el.getAttribute("data-cd"); if(t) el.textContent=cd(t);});
+  card.querySelectorAll("[data-cd]").forEach(el=>{const t=+el.getAttribute("data-cd"); if(t){ const v=cd(t); el.textContent=(v==="closed"&&el.hasAttribute("data-next"))?"a moment":v; }});
 }
 function execOf(d){
   const e=(d&&d.exec)||{};
@@ -184,7 +184,7 @@ function lateBlock(){
   const d=LATE_D, rows=d.callouts||[];
   const calls=rows.filter(r=>r.verdict==="STRONG"||r.verdict==="LEAN").sort((a,b)=>(LATE_K_ORDER[a.verdict]-LATE_K_ORDER[b.verdict])||((b.edge_after_fee||0)-(a.edge_after_fee||0)));
   const nocall=rows.filter(r=>!(r.verdict==="STRONG"||r.verdict==="LEAN"));
-  const nxt=d.next_checkpoint_ts?`next check in <span data-cd="${d.next_checkpoint_ts}">${cd(d.next_checkpoint_ts)}</span>`:"";
+  const nxt=d.next_checkpoint_ts?`next check in <span data-cd="${d.next_checkpoint_ts}" data-next="1">${cd(d.next_checkpoint_ts)}</span>`:"";
   const sub=[d.checkpoint_k?`T-${d.checkpoint_k}`:"", d.window_close_et?`window closes ${esc(d.window_close_et)}`:"", nxt].filter(Boolean).join(" · ");
   const rec=d.record||{};
   const recLine=`<div class="lt-rec"><span>Today</span><span><b>A</b> ${lateRec(rec.A)}</span><span><b>B</b> ${lateRec(rec.B)}</span><span class="lt-faint">scored at the real ask + fee</span></div>`;
