@@ -1,4 +1,4 @@
-/* Live trade callout card. Data: https://174-138-87-89.sslip.io/callout.json every 10 s; fallback = last snapshot in localStorage. Auto-trading stays on. Late-window paper feed: /late.json (coming soon if missing). Mode switch POSTs to /mode with a passcode; the token is never stored in the page. */
+/* Live trade callout card. Data: https://174-138-87-89.sslip.io/callout.json every 10 s; fallback = last snapshot in localStorage. Auto-trading stays on. Late calls (watch only): /late.json from kalshi-late-callouts. Mode switch POSTs to /mode with a passcode; the token is never stored in the page. */
 (function(){
 const HOST="https://174-138-87-89.sslip.io";
 const LIVE=HOST+"/callout.json", LATE=HOST+"/late.json", MODE=HOST+"/mode", POLL=10000, LS="kalshi_callout_last1", TZ="America/New_York";
@@ -40,6 +40,7 @@ function tickClock(){
   const leftEl=card.querySelector("#co-left");
   if(ageEl) ageEl.textContent=age(LAST.ts)+(STALE?" · cached":"");
   if(leftEl) leftEl.textContent=leftLabel(LAST);
+  card.querySelectorAll("[data-cd]").forEach(el=>{const t=+el.getAttribute("data-cd"); if(t) el.textContent=cd(t);});
 }
 function execOf(d){
   const e=(d&&d.exec)||{};
@@ -132,32 +133,72 @@ function wr(d){
   if(!t.paper_settled) return live;
   return live+` · paper ${t.paper_wins}–${t.paper_losses}${t.paper_win_rate==null?"":" · "+pct(t.paper_win_rate)}`;
 }
+const LATE_K_ORDER={STRONG:0,LEAN:1};
+function cd(ts){
+  if(!ts) return "";
+  const s=ts-Date.now()/1000;
+  if(s<=0) return "closed";
+  const m=Math.floor(s/60), sec=Math.floor(s%60);
+  return m+":"+String(sec).padStart(2,"0");
+}
+function lateRec(r){
+  if(!r) return "—";
+  const n=(r.today_w||0)+(r.today_l||0);
+  return n?`${r.today_w}–${r.today_l} <span class="${r.today_pnl>=0?"up":"dn"}">${money(r.today_pnl)}</span>`:"no settled calls";
+}
+function calSvg(c){
+  const b=(c&&c.buckets)||[];
+  const W=120,H=120,P=14, x=v=>P+(v-50)/50*(W-2*P), y=v=>H-P-(v)/100*(H-2*P);
+  const pts=b.map(q=>`<circle cx="${x(q.stated).toFixed(1)}" cy="${y(q.hit).toFixed(1)}" r="${Math.max(2.5,Math.min(6,Math.sqrt(q.n)))}" class="lc-dot"><title>${esc(q.bucket)}: stated ${q.stated}% · hit ${q.hit}% · n=${q.n}</title></circle>`).join("");
+  const line=b.length>1?`<polyline class="lc-line" points="${b.map(q=>x(q.stated).toFixed(1)+","+y(q.hit).toFixed(1)).join(" ")}"/>`:"";
+  return `<svg viewBox="0 0 ${W} ${H}" class="lt-svg" role="img" aria-label="Calibration: stated vs hit">
+    <line x1="${x(50)}" y1="${y(50)}" x2="${x(100)}" y2="${y(100)}" class="lc-diag"/>
+    <text x="${P}" y="${H-2}" class="lc-ax">50%</text><text x="${W-P-14}" y="${H-2}" class="lc-ax">100%</text>
+    ${line}${pts}</svg>`;
+}
+function lateRow(r){
+  const dir=r.word==="UP"?"up":"dn";
+  const tier=r.tier==="A"?`<span class="pill pos lt-tier">A · strong</span>`:`<span class="pill warn lt-tier">B · lean</span>`;
+  const why=(r.reasons||[]).slice(0,3).map(t=>`<span class="co-chip co-chip-ok">${esc(t)}</span>`).join("");
+  const opp=(r.against||[]).slice(0,2).map(t=>`<span class="co-chip co-chip-bad">${esc(t)}</span>`).join("");
+  const inv=(r.invalid_if||[]).length?`<div class="lt-inv">Invalid if: ${esc(r.invalid_if.join(" · "))}</div>`:"";
+  const edge=r.edge_after_fee==null?"—":(r.edge_after_fee>=0?"+":"−")+Math.abs(Math.round(r.edge_after_fee*100))+"¢";
+  return `<div class="lt-row">
+    <div class="lt-top">
+      <span class="lt-coin">${esc(r.coin)}</span>
+      <span class="lt-act ${dir}">BUY ${esc(r.word)}</span>
+      <span class="lt-px">${c$(r.side_ask)}</span>
+      ${tier}
+      <span class="lt-cd" data-cd="${r.close_ts||""}">${cd(r.close_ts)}</span>
+    </div>
+    <div class="lt-sub">needs <b>${r.needs_pct!=null?r.needs_pct.toFixed(0):"—"}%</b> · we hit <b>${r.hit_pct!=null?r.hit_pct.toFixed(0):"—"}%</b> · edge <b>${edge}</b> after fees · T-${esc(r.k)} min</div>
+    <div class="co-chips">${why}${opp}</div>
+    ${inv}
+  </div>`;
+}
 function lateBlock(){
-  const note=`<div class="co-late-note">Late-window calls are paper only, not live.</div>`;
-  if(LATE_MISSING || !LATE_D || LATE_D.ok===false || LATE_D.coming_soon) return note;
-  const rows=LATE_D.callouts||LATE_D.calls||LATE_D.rows||LATE_D.items||[];
-  if(!rows.length) return note;
-  const html=rows.map(r=>{
-    if(typeof r==="string") return `<div class="co-signal"><div class="sub">${esc(r)}</div></div>`;
-    const rec={
-      coin:r.coin||r.ticker||r.symbol||"",
-      side:r.side||"",
-      dir:r.dir||"",
-      status:r.status||r.state||"",
-      status_label:r.status_label||r.status||r.state||"",
-      limit:r.limit??r.px??r.price,
-      size:r.size??r.count,
-      tp:r.tp??r.take_profit,
-      warning_line:r.warning_line||r.note||r.why||"",
-      exec:"paper",
-      ratio:r.ratio,
-      expires_et:r.expires_et,
-      cancel_s:r.cancel_s,
-      pnl:r.pnl
-    };
-    return one(rec);
-  }).join("");
-  return note+html;
+  const badge=`<span class="pill warn lt-badge">WATCH ONLY: paper test, not a trade signal yet</span>`;
+  const head=(sub)=>`<div class="lt-head"><h2 class="lt-h">Late calls <span>${sub}</span></h2>${badge}</div>`;
+  if(LATE_MISSING || !LATE_D || LATE_D.ok===false || LATE_D.coming_soon)
+    return `<div class="lt-wrap">${head("T-7 · T-6 · T-5 · T-3")}<div class="sub">Late-call feed is starting…</div></div>`;
+  const d=LATE_D, rows=d.callouts||[];
+  const calls=rows.filter(r=>r.verdict==="STRONG"||r.verdict==="LEAN").sort((a,b)=>(LATE_K_ORDER[a.verdict]-LATE_K_ORDER[b.verdict])||((b.edge_after_fee||0)-(a.edge_after_fee||0)));
+  const nocall=rows.filter(r=>!(r.verdict==="STRONG"||r.verdict==="LEAN"));
+  const nxt=d.next_checkpoint_ts?`next check in <span data-cd="${d.next_checkpoint_ts}">${cd(d.next_checkpoint_ts)}</span>`:"";
+  const sub=[d.checkpoint_k?`T-${d.checkpoint_k}`:"", d.window_close_et?`window closes ${esc(d.window_close_et)}`:"", nxt].filter(Boolean).join(" · ");
+  const rec=d.record||{};
+  const recLine=`<div class="lt-rec"><span>Today</span><span><b>A</b> ${lateRec(rec.A)}</span><span><b>B</b> ${lateRec(rec.B)}</span><span class="lt-faint">scored at the real ask + fee</span></div>`;
+  const reasonsOf=r=>(r.reasons&&r.reasons[0])||r.quality||"";
+  const groups={};
+  nocall.forEach(r=>{let g=reasonsOf(r); g=/already priced/.test(g)?"already priced":/outside 20-80c/.test(g)?"price outside 20–80¢":/data not trustworthy|missing|one-sided/.test(g)?"data not trustworthy":"no edge"; (groups[g]=groups[g]||[]).push(r.coin);});
+  const nc=Object.keys(groups).length?`<div class="lt-nocall">No call: ${Object.entries(groups).map(([g,cs])=>`<span><b>${esc(cs.join(", "))}</b> ${esc(g)}</span>`).join(" · ")}</div>`:"";
+  const body=!d.checkpoint_k?`<div class="lt-empty">Waiting for the next check (T-7, T-6, T-5, T-3 before each close).</div>`
+    :calls.length?calls.map(lateRow).join(""):`<div class="lt-empty">No late call at T-${esc(d.checkpoint_k)}. Fewer, better calls: most windows are already priced right.</div>`;
+  const c=d.calibration||{};
+  const cal=`<div class="lt-cal">${calSvg(c)}<div class="lt-cal-t"><div><b>Calibration</b> · ${c.n||0} settled calls</div>
+    ${c.n?`<div>Brier: ours ${c.brier_fair} · market ${c.brier_market} <span class="lt-faint">(lower is better)</span></div>`:`<div class="lt-faint">Fills in as windows settle.</div>`}
+    ${(c.buckets||[]).map(q=>`<div class="lt-faint">${esc(q.bucket)}: said ${q.stated}% → hit ${q.hit}% (n=${q.n})</div>`).join("")}</div></div>`;
+  return `<div class="lt-wrap">${head(sub)}${recLine}${body}${nc}${cal}</div>`;
 }
 function modeBar(d){
   const e=(d&&d.exec)||{};
