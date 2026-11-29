@@ -75,6 +75,11 @@ footer{font-size:12px;color:var(--faint);text-align:center;margin-top:24px}
 #callout-card .co-meta{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:6px;font-size:14px;font-variant-numeric:tabular-nums}
 #callout-card .co-warn{margin-top:6px;font-size:12px;color:var(--dim);line-height:1.45}
 #callout-card .co-empty{font-size:17px;font-weight:600;line-height:1.45}
+
+#callout-card .co-mode{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+#callout-card .co-mode button{font:13px inherit;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--txt);cursor:pointer}
+#callout-card .co-mode input{font:14px inherit;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--txt);width:160px}
+#callout-card .co-late{margin-top:16px;padding-top:4px}
 </style>
 </head>
 <body>
@@ -409,6 +414,6 @@ fetchData(); setInterval(fetchData,DATA_MS); setInterval(status,1000); setTimeou
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <script src="scanner.js?v=7"></script>
 <script src="ladder.js?v=5"></script>
-<script src="callout.js?v=1"></script>
+<script src="callout.js?v=2"></script>
 </body>
 </html>
