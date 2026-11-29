@@ -8,97 +8,156 @@ const c$=x=>x==null?"—":(Math.round(x*100))+"¢";
 const money=x=>x==null?"—":(x<0?"−$":"+$")+Math.abs(x).toFixed(2);
 const pct=x=>x==null?"—":(x*100).toFixed(0)+"%";
 const pill=st=>{
-  const map={posted:"",filled:"",triggered:"",took_profit:"pos",settled_win:"pos",settled_loss:"neg",unfilled:"",skipped_window_cap:"warn",skipped_portfolio:"warn",skipped_ask:"warn",not_posted:"warn"};
+  const map={posted:"act",filled:"act",triggered:"act",took_profit:"pos",settled_win:"pos",settled_loss:"neg",unfilled:"",skipped_window_cap:"warn",skipped_portfolio:"warn",skipped_ask:"warn",not_posted:"warn"};
   return `pill ${map[st]||""}`;
 };
-let LAST=null, LATE_D=null, LATE_MISSING=true, MODE_MSG="", SHOW_FORM=false;
+function statusLab(r){
+  const s=r.status_label||r.status||"";
+  if(/skipped \(portfolio cap\)/i.test(s)) return "Portfolio cap";
+  if(/skipped \(window cap\)/i.test(s)) return "Window cap";
+  return s;
+}
+const QUIET={skipped_window_cap:1,skipped_portfolio:1,skipped_ask:1,not_posted:1,unfilled:1};
+let LAST=null, LATE_D=null, LATE_MISSING=true, MODE_MSG="", SHOW_FORM=false, STALE=false;
 function age(ts){
   if(!ts) return "connecting…";
   const a=Math.max(0,Math.round(Date.now()/1000-ts));
   return a<90?`updated ${a}s ago`:`updated ${Math.round(a/60)} min ago`;
+}
+function leftLabel(d){
+  const w=(d&&d.window)||{};
+  let s=null;
+  if(w.close_ts) s=w.close_ts-Date.now()/1000;
+  else if(w.s_left!=null && d.ts) s=w.s_left-(Date.now()/1000-d.ts);
+  if(s==null) return "";
+  if(s<=0) return "window closed";
+  const m=Math.floor(s/60), sec=Math.floor(s%60);
+  return m+":"+String(sec).padStart(2,"0")+" left";
+}
+function tickClock(){
+  if(!LAST) return;
+  const ageEl=card.querySelector("#co-age");
+  const leftEl=card.querySelector("#co-left");
+  if(ageEl) ageEl.textContent=age(LAST.ts)+(STALE?" · cached":"");
+  if(leftEl) leftEl.textContent=leftLabel(LAST);
 }
 function execOf(d){
   const e=(d&&d.exec)||{};
   return (e.applied_mode||e.mode||"live");
 }
 function sideHtml(r){
-  const side=esc(r.side||"—");
-  const dir=r.dir?` (${esc(r.dir)})`:"";
-  const cls=r.dir==="UP"?"up":(r.dir==="DOWN"?"dn":"");
-  return `<span class="${cls}"><b>Buy ${side}</b>${dir}</span>`;
+  const dir=(r.dir||"").toUpperCase();
+  const cls=dir==="UP"?"up":(dir==="DOWN"?"dn":"");
+  const action=dir==="UP"||dir==="DOWN"?`BUY ${esc(dir)}`: `Buy ${esc(r.side||"—")}`;
+  const side=r.side && (dir==="UP"||dir==="DOWN")?` <span class="co-side">${esc(r.side)}</span>`:"";
+  return `<span class="${cls} co-action">${action}</span>${side}`;
+}
+function chips(line){
+  if(!line) return "";
+  const parts=String(line).split(/\s*·\s*/).flatMap(p=>p.split(/;\s*(?=T-\d)/));
+  const out=[];
+  for(let t of parts){
+    t=t.trim(); if(!t) continue;
+    let cls="co-chip", lab=t, m;
+    if((m=t.match(/^W1–W5\s*(.*)$/i))){
+      lab=/pending/i.test(m[1]||t)?"W1–W5 pending":t;
+      cls+=" co-chip-mute";
+    }else if((m=t.match(/^(T-\d)\s+(agrees|disagrees|pending)(?:\s*\(P=([0-9.]+)\))?/i))){
+      const verb=m[2].toLowerCase();
+      const p=m[3]!=null?` ${Math.round(+m[3]*100)}%`:"";
+      lab=verb==="pending"?`${m[1]} pending`:`${m[1]} ${verb}${p}`;
+      cls+=verb==="agrees"?" co-chip-ok":verb==="disagrees"?" co-chip-bad":" co-chip-mute";
+    }else if(/broke past yesterday/i.test(t)){ lab="broke yesterday's high/low"; cls+=" co-chip-note"; }
+    else if(/ran into yesterday/i.test(t)){ lab="rejected yesterday's level"; cls+=" co-chip-note"; }
+    else if(/not near yesterday/i.test(t)){ lab="not near yesterday's levels"; cls+=" co-chip-mute"; }
+    else if(/NY first-hour.*not available/i.test(t)){ lab="NY first hour n/a"; cls+=" co-chip-mute"; }
+    else if(/NY first-hour/i.test(t)){ lab=t.replace(/NY first-hour tag/i,"NY first hour"); cls+=" co-chip-note"; }
+    else if(/portfolio cap/i.test(t)){ lab="portfolio cap"; cls+=" co-chip-bad"; }
+    else if(/window cap/i.test(t)){ lab="window cap"; cls+=" co-chip-bad"; }
+    out.push(`<span class="${cls}">${esc(lab)}</span>`);
+  }
+  return out.length?`<div class="co-chips">${out.join("")}</div>`:"";
 }
 function one(r){
-  const exp=r.expires_et?`Expires ${esc(r.expires_et)}`:(r.cancel_s?`Expires +${r.cancel_s}s`:"Expires +120s");
+  const exp=r.expires_et?esc(r.expires_et):(r.cancel_s?`+${r.cancel_s}s`:"+120s");
   const pnl=(r.status==="took_profit"||r.status==="settled_win"||r.status==="settled_loss")&&r.pnl!=null
     ?` <span class="${r.pnl>0?"up":"dn"}">${money(r.pnl)}</span>`:"";
-  const ratio=r.ratio!=null?` · ${r.ratio}×` : "";
-  const paper=r.exec==="paper"?` <span class="pill warn">PAPER</span>`:"";
-  return `<div class="co-row">
-    <div class="co-top">
-      <div class="co-coin">${esc(r.coin)} ${sideHtml(r)}${paper}</div>
-      <span class="${pill(r.status)}">${esc(r.status_label||r.status||"")}${pnl}</span>
+  const paper=r.exec==="paper"?`<span class="pill warn">Paper</span>`:"";
+  return `<div class="co-signal">
+    <div class="co-hero">
+      <div class="co-hero-main">
+        <div class="co-coin">${esc(r.coin)}</div>
+        ${sideHtml(r)}
+        <div class="co-px">${c$(r.limit)}</div>
+      </div>
+      <div class="co-hero-r">
+        <span class="${pill(r.status)}">${esc(r.status_label||r.status||"")}${pnl}</span>
+        ${paper}
+      </div>
     </div>
     <div class="co-meta">
-      <span>Limit <b>${c$(r.limit)}</b></span>
-      <span>Take-profit <b>${c$(r.tp)}</b></span>
-      <span>Size <b>${r.size??"—"}</b></span>
-      <span>${esc(exp)}</span>${ratio?`<span class="hide-s">${ratio.slice(3)}</span>`:""}
+      <div><div class="k">Limit</div><div class="v">${c$(r.limit)}</div></div>
+      <div><div class="k">Take-profit</div><div class="v">${c$(r.tp)}</div></div>
+      <div><div class="k">Size</div><div class="v">${r.size??"—"}</div></div>
+      <div><div class="k">Expires</div><div class="v">${exp}</div></div>
+      ${r.ratio!=null?`<div><div class="k">Trigger</div><div class="v">${esc(String(r.ratio))}×</div></div>`:""}
     </div>
-    <div class="co-warn">${esc(r.warning_line||"")}</div>
+    ${chips(r.warning_line||"")}
   </div>`;
 }
-function todayTable(d){
+function todayList(d){
   const rows=(d.today&&d.today.rows)||[];
   if(!rows.length) return `<div class="sub">No callouts yet today.</div>`;
   const body=rows.map(r=>{
-    const t=(r.time_et||"").replace(/^Nov \d+ /," ").replace(/ ET$/,"");
-    const pnl=r.pnl==null?"":`<span class="${r.pnl>0?"up":"dn"}">${money(r.pnl)}</span>`;
+    const raw=r.time_et||"";
+    const t=raw.replace(/^[A-Z][a-z]{2} \d+\s+/,"").replace(/ ET$/,"").replace(/:(\d{2})(?=\s)/,"").trim();
+    const pnl=r.pnl==null?"":`<div class="${r.pnl>0?"up":"dn"}">${money(r.pnl)}</div>`;
     const paper=r.exec==="paper"?` <span class="pill warn">paper</span>`:"";
-    return `<tr>
-      <td>${esc(t)}</td>
-      <td><b>${esc(r.coin)}</b>${paper}</td>
-      <td>${esc(r.side||"")}${r.dir?` <span class="sub">${esc(r.dir)}</span>`:""}</td>
-      <td class="r">${c$(r.limit)}</td>
-      <td class="r">${r.size??"—"}</td>
-      <td>${esc(r.status_label||r.status||"")} ${pnl}</td>
-    </tr>`;
+    const quiet=QUIET[r.status]?" co-quiet":"";
+    const dir=r.dir?` <span class="co-tdir ${r.dir==="UP"?"up":(r.dir==="DOWN"?"dn":"")}">${esc(r.side||"")} · ${esc(r.dir)}</span>`:` <span class="co-tdir">${esc(r.side||"")}</span>`;
+    return `<div class="co-trow${quiet}">
+      <div class="co-twhen">${esc(t)}</div>
+      <div>
+        <div class="co-tline"><b>${esc(r.coin)}</b>${dir}${paper}</div>
+        <div class="co-tsub">${c$(r.limit)} × ${r.size??"—"}</div>
+      </div>
+      <div class="co-tout"><div class="${pill(r.status)}">${esc(statusLab(r))}</div>${pnl}</div>
+    </div>`;
   }).join("");
-  return `<div class="scroll"><table><thead><tr><th>Time</th><th>Coin</th><th>Side</th><th class="r">Limit</th><th class="r">Size</th><th>Outcome</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<div class="co-today">${body}</div>`;
 }
 function wr(d){
   const t=d.today||{};
-  const live=t.settled?`live ${t.wins}–${t.losses}${t.win_rate==null?"":" ("+pct(t.win_rate)+")"}`:"no settled live callouts yet today";
+  const live=t.settled?`${t.wins}–${t.losses}${t.win_rate==null?"":" · "+pct(t.win_rate)}`:"no settled live callouts yet";
   if(!t.paper_settled) return live;
-  return live+` · paper ${t.paper_wins}–${t.paper_losses}${t.paper_win_rate==null?"":" ("+pct(t.paper_win_rate)+")"}`;
+  return live+` · paper ${t.paper_wins}–${t.paper_losses}${t.paper_win_rate==null?"":" · "+pct(t.paper_win_rate)}`;
 }
 function lateBlock(){
-  const title=`<h2>Late-window calls (T-7–close) <span>paper feed</span></h2>`;
-  if(LATE_MISSING || !LATE_D || LATE_D.ok===false || LATE_D.coming_soon){
-    return `<div class="co-late">${title}<div class="co-empty" style="font-weight:500">Coming soon</div></div>`;
-  }
+  const note=`<div class="co-late-note">Late-window calls are paper only, not live.</div>`;
+  if(LATE_MISSING || !LATE_D || LATE_D.ok===false || LATE_D.coming_soon) return note;
   const rows=LATE_D.callouts||LATE_D.calls||LATE_D.rows||LATE_D.items||[];
-  if(!rows.length){
-    const msg=LATE_D.empty&&(LATE_D.empty.message||LATE_D.empty.msg)||LATE_D.message||LATE_D.msg||"No late-window call this window";
-    return `<div class="co-late">${title}<div class="co-empty" style="font-weight:500">${esc(msg)}</div></div>`;
-  }
+  if(!rows.length) return note;
   const html=rows.map(r=>{
-    if(typeof r==="string") return `<div class="co-row"><div class="co-warn">${esc(r)}</div></div>`;
-    const coin=r.coin||r.ticker||r.symbol||"";
-    const side=r.side||"";
-    const dir=r.dir||"";
-    const st=r.status_label||r.status||r.state||"";
-    const lim=r.limit??r.px??r.price;
-    const size=r.size??r.count;
-    const tp=r.tp??r.take_profit;
-    const warn=r.warning_line||r.note||r.why||"";
-    return `<div class="co-row">
-      <div class="co-top"><div class="co-coin">${esc(String(coin))} ${side?sideHtml({side:String(side).toUpperCase(),dir:dir}):""} <span class="pill warn">PAPER</span></div>
-      ${st?`<span class="${pill(r.status||"")}">${esc(st)}</span>`:""}</div>
-      <div class="co-meta">${lim!=null?`<span>Limit <b>${c$(+lim)}</b></span>`:""}${tp!=null?`<span>Take-profit <b>${c$(+tp)}</b></span>`:""}${size!=null?`<span>Size <b>${esc(size)}</b></span>`:""}</div>
-      ${warn?`<div class="co-warn">${esc(warn)}</div>`:""}
-    </div>`;
+    if(typeof r==="string") return `<div class="co-signal"><div class="sub">${esc(r)}</div></div>`;
+    const rec={
+      coin:r.coin||r.ticker||r.symbol||"",
+      side:r.side||"",
+      dir:r.dir||"",
+      status:r.status||r.state||"",
+      status_label:r.status_label||r.status||r.state||"",
+      limit:r.limit??r.px??r.price,
+      size:r.size??r.count,
+      tp:r.tp??r.take_profit,
+      warning_line:r.warning_line||r.note||r.why||"",
+      exec:"paper",
+      ratio:r.ratio,
+      expires_et:r.expires_et,
+      cancel_s:r.cancel_s,
+      pnl:r.pnl
+    };
+    return one(rec);
   }).join("");
-  return `<div class="co-late">${title}${html}</div>`;
+  return note+html;
 }
 function modeBar(d){
   const e=(d&&d.exec)||{};
@@ -106,54 +165,78 @@ function modeBar(d){
   const pending=!!e.pending;
   const isLive=mode==="live";
   const pillCls=isLive?"pill pos":"pill warn";
-  const label=isLive?"LIVE":"PAPER";
+  const label=isLive?"Live":"Paper";
   const next=isLive?"paper":"live";
-  const pendingLab=pending?` <span class="sub">${isLive?"switch to paper pending":"switch to live applies between windows"}</span>`:"";
+  const note=pending
+    ?(isLive?"Switch to paper pending":"Switch to live applies between windows")
+    :(isLive?"Auto-trading on · 2.5× fade":"Paper mode · no live orders");
   const form=SHOW_FORM?`<span class="co-form">
       <input type="password" id="co-pass" placeholder="Passcode" autocomplete="off" spellcheck="false">
       <button type="button" data-co="confirm" data-next="${next}">Confirm ${next}</button>
       <button type="button" data-co="cancel">Cancel</button>
     </span>`:`<button type="button" data-co="open">Switch to ${next==="paper"?"Paper":"Live"}</button>`;
   return `<div class="co-mode">
-    <span class="${pillCls}">${label}</span>${pendingLab}
-    ${form}
+    <span class="co-mode-k">Trading</span>
+    <span class="${pillCls}">${label}</span>
+    <span class="co-mode-note">${esc(note)}</span>
+    <span class="co-mode-actions">${form}</span>
     <span class="sub" id="co-mode-msg">${esc(MODE_MSG)}</span>
   </div>`;
 }
-function draw(d, stale){
-  LAST=d;
+function headSub(d, stale){
   const w=d.window||{};
-  const staleLab=stale?" · cached":"";
-  const mode=execOf(d);
-  const sub=`${esc(w.label||"")} · ${mode==="paper"?"PAPER (no live orders)":"live 2.5× fade, same as the bot"} · <span id="co-age">${esc(age(d.ts))}${staleLab}</span>`;
-  let main;
-  if(d.callouts&&d.callouts.length){
-    main=d.callouts.map(one).join("");
-  }else{
-    const em=(d.empty||{});
-    const closest=em.closest?` Closest: <b>${esc(em.closest.coin)}</b> ${esc(String(em.closest.ratio))}× vs ${esc(String(em.closest.mult||2.5))}×${em.closest.regime?` (${esc(em.closest.regime)})`:""}.`:"";
-    main=`<div class="co-empty">${esc(em.message||"No callout this window")}${closest}</div>`;
+  const bits=[];
+  if(w.label) bits.push(esc(w.label));
+  bits.push(`<span id="co-left">${esc(leftLabel(d))}</span>`);
+  bits.push(`<span id="co-age">${esc(age(d.ts))}${stale?" · cached":""}</span>`);
+  return bits.join(" · ");
+}
+function emptyHtml(d){
+  const em=(d.empty||{});
+  const c=em.closest;
+  let sub="";
+  if(c){
+    const ratio=c.ratio!=null?Number(c.ratio).toFixed(2).replace(/\.?0+$/,"")+"×":esc(String(c.ratio||""));
+    const need=c.mult!=null?`${esc(String(c.mult))}×`: "2.5×";
+    const regime=c.regime?` · ${esc(c.regime)}`:"";
+    sub=`<div class="co-empty-s">Closest: <b>${esc(c.coin)}</b> at ${ratio}${regime}. Trigger is ${need}.</div>`;
   }
-  card.innerHTML=`<h2>Callout <span>${sub}</span></h2>
+  return `<div class="co-empty"><div class="co-empty-t">${esc(em.message||"No callout this window")}</div>${sub}</div>`;
+}
+function draw(d, stale){
+  LAST=d; STALE=!!stale;
+  const keep=(()=>{
+    const inp=card.querySelector("#co-pass");
+    if(!SHOW_FORM||!inp) return null;
+    return {v:inp.value,s:inp.selectionStart,e:inp.selectionEnd};
+  })();
+  const main=(d.callouts&&d.callouts.length)?d.callouts.map(one).join(""):emptyHtml(d);
+  card.innerHTML=`<h2>Callout <span>${headSub(d,stale)}</span></h2>
     ${modeBar(d)}
     ${main}
     ${lateBlock()}
-    <h2 style="margin-top:16px">Today’s callouts <span>${esc(wr(d))}</span></h2>
-    ${todayTable(d)}
-    <div class="sub" style="margin-top:8px">When a coin triggers, post a maker limit at the stated price (opening ask −2¢, never above 75¢). Sell at 90¢ or hold to the close. In Live the bot takes the same trade automatically. Paper mode keeps the same triggers, sizing and 90¢ exit but sends no orders. W1–W5, learner T-5/T-7, yesterday’s high/low and the New York first-hour tag are warnings only — they do not change the live rules.</div>`;
-  if(SHOW_FORM){const inp=card.querySelector("#co-pass"); if(inp) inp.focus();}
+    <h2>Today’s callouts <span>${esc(wr(d))}</span></h2>
+    ${todayList(d)}
+    <div class="sub co-foot">Maker limit at the stated price (ask −2¢, cap 75¢). Sell at 90¢ or hold to the close. Warnings (W1–W5, learner T-5/T-7, yesterday’s high/low, NY first hour) don’t change the live rules.</div>`;
+  if(SHOW_FORM){
+    const inp=card.querySelector("#co-pass");
+    if(inp){
+      if(keep){ inp.value=keep.v; try{inp.setSelectionRange(keep.s,keep.e)}catch(e){} }
+      inp.focus();
+    }
+  }
 }
 card.addEventListener("click", async ev=>{
   const btn=ev.target.closest("[data-co]"); if(!btn) return;
   const act=btn.getAttribute("data-co");
-  if(act==="open"){ SHOW_FORM=true; MODE_MSG=""; if(LAST) draw(LAST,false); return; }
-  if(act==="cancel"){ SHOW_FORM=false; MODE_MSG=""; if(LAST) draw(LAST,false); return; }
+  if(act==="open"){ SHOW_FORM=true; MODE_MSG=""; if(LAST) draw(LAST,STALE); return; }
+  if(act==="cancel"){ SHOW_FORM=false; MODE_MSG=""; if(LAST) draw(LAST,STALE); return; }
   if(act==="confirm"){
     const inp=card.querySelector("#co-pass");
     const pass=inp?inp.value:"";
     const next=btn.getAttribute("data-next")||"paper";
-    if(!pass){ MODE_MSG="Enter the passcode"; if(LAST) draw(LAST,false); return; }
-    MODE_MSG="Switching…"; if(LAST) draw(LAST,false);
+    if(!pass){ MODE_MSG="Enter the passcode"; if(LAST) draw(LAST,STALE); return; }
+    MODE_MSG="Switching…"; if(LAST) draw(LAST,STALE);
     try{
       const r=await fetch(MODE,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:next,passcode:pass}),cache:"no-store"});
       const j=await r.json().catch(()=>({}));
@@ -166,7 +249,7 @@ card.addEventListener("click", async ev=>{
         if(LAST){ LAST.exec=j; }
       }
     }catch(e){ MODE_MSG="Network error"; SHOW_FORM=true; }
-    if(LAST) draw(LAST,false);
+    if(LAST) draw(LAST,STALE);
     tick();
   }
 });
@@ -193,5 +276,5 @@ async function tick(){
     }
   }
 }
-tick(); setInterval(tick,POLL);
+tick(); setInterval(tick,POLL); setInterval(tickClock,1000);
 })();

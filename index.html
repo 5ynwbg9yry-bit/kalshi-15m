@@ -69,17 +69,64 @@ footer{font-size:12px;color:var(--faint);text-align:center;margin-top:24px}
 .wb .t{height:10px;background:var(--line);border-radius:3px;position:relative}.wb .t i{position:absolute;top:0;bottom:0;border-radius:3px}
 .wb .t em{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--faint)}
 
-#callout-card .co-row{padding:12px 0;border-bottom:1px solid var(--line)}
-#callout-card .co-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:2px}
-#callout-card .co-coin{font-size:22px;font-weight:650;letter-spacing:-.02em}
-#callout-card .co-meta{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:6px;font-size:14px;font-variant-numeric:tabular-nums}
-#callout-card .co-warn{margin-top:6px;font-size:12px;color:var(--dim);line-height:1.45}
-#callout-card .co-empty{font-size:17px;font-weight:600;line-height:1.45}
-
-#callout-card .co-mode{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
-#callout-card .co-mode button{font:13px inherit;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--txt);cursor:pointer}
-#callout-card .co-mode input{font:14px inherit;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--txt);width:160px}
-#callout-card .co-late{margin-top:16px;padding-top:4px}
+#callout-card h2{align-items:baseline}
+#callout-card .co-mode{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;padding:10px 12px;margin:0 0 14px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+#callout-card .co-mode-k{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+#callout-card .co-mode-note{font-size:12px;color:var(--dim);flex:1;min-width:140px}
+#callout-card .co-mode-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+#callout-card .co-mode button{font:13px/1.2 inherit;padding:6px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--txt);cursor:pointer}
+#callout-card .co-mode button:hover{border-color:var(--dim)}
+#callout-card .co-mode button[data-co=confirm]{background:var(--txt);color:var(--bg);border-color:var(--txt)}
+#callout-card .co-mode input{font:14px inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--txt);width:150px}
+#callout-card .co-form{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#callout-card .co-signal{border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 12px;background:var(--card)}
+#callout-card .co-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
+#callout-card .co-hero-main{display:flex;align-items:baseline;gap:10px 14px;flex-wrap:wrap;min-width:0;flex:1}
+#callout-card .co-coin{font-size:28px;font-weight:650;letter-spacing:-.03em;line-height:1.1}
+#callout-card .co-action{font-size:28px;font-weight:650;letter-spacing:-.03em;line-height:1.1}
+#callout-card .co-side{font-size:13px;font-weight:500;color:var(--dim)}
+#callout-card .co-px{font-size:28px;font-weight:650;letter-spacing:-.03em;line-height:1.1;font-variant-numeric:tabular-nums}
+#callout-card .co-hero-r{display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-left:auto}
+#callout-card .co-meta{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px 12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+#callout-card .co-meta .k{font-size:11px;color:var(--dim);letter-spacing:.02em}
+#callout-card .co-meta .v{font-size:15px;font-weight:600;margin-top:1px}
+#callout-card .pill.act{color:var(--accent);background:#e8eefc}
+@media(prefers-color-scheme:dark){#callout-card .pill.act{background:#1b2744}}
+#callout-card .co-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#callout-card .co-chip{display:inline-block;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:500;line-height:1.3;background:var(--line);color:var(--dim);white-space:nowrap}
+#callout-card .co-chip-ok{background:var(--gbg);color:var(--green)}
+#callout-card .co-chip-bad{background:var(--rbg);color:var(--red)}
+#callout-card .co-chip-note{background:var(--ybg);color:var(--yel)}
+#callout-card .co-chip-mute{background:transparent;border:1px solid var(--line);color:var(--faint)}
+#callout-card .co-empty{padding:6px 0 2px}
+#callout-card .co-empty-t{font-size:20px;font-weight:650;letter-spacing:-.02em;line-height:1.25}
+#callout-card .co-empty-s{margin-top:6px;font-size:13px;color:var(--dim);font-weight:400;line-height:1.45}
+#callout-card .co-late-note{font-size:12px;color:var(--faint);margin:14px 0 16px;padding-top:12px;border-top:1px solid var(--line);line-height:1.4}
+#callout-card .co-today{margin:0}
+#callout-card .co-trow{display:grid;grid-template-columns:86px 1fr auto;gap:6px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+#callout-card .co-trow:last-child{border-bottom:0}
+#callout-card .co-trow.co-quiet{opacity:.72}
+#callout-card .co-twhen{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+#callout-card .co-tline{font-size:14px;font-weight:600}
+#callout-card .co-tline .co-tdir{font-weight:500}
+#callout-card .co-tsub{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:1px}
+#callout-card .co-tout{text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+#callout-card .co-tout .pill{margin-bottom:2px}
+#callout-card .co-foot{margin-top:12px;line-height:1.45}
+@media(max-width:560px){
+  #callout-card .co-coin,#callout-card .co-action,#callout-card .co-px{font-size:24px}
+  #callout-card .co-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #callout-card .co-mode{padding:10px}
+  #callout-card .co-mode-note{flex-basis:100%;order:4;margin:0}
+  #callout-card .co-mode-actions{margin-left:auto;width:auto;order:3}
+  #callout-card .co-mode #co-mode-msg{order:5;flex-basis:100%}
+  #callout-card .co-mode input{width:100%;flex:1;min-width:0}
+  #callout-card .co-form{width:100%}
+  #callout-card .co-trow{grid-template-columns:1fr auto;gap:2px 10px;padding:12px 0;align-items:start}
+  #callout-card .co-twhen{grid-column:1/-1;font-size:11px;white-space:nowrap;line-height:1.3;padding-bottom:1px}
+  #callout-card .co-tout .pill{white-space:nowrap}
+  #callout-card .co-signal{padding:14px}
+}
 </style>
 </head>
 <body>
@@ -414,6 +461,6 @@ fetchData(); setInterval(fetchData,DATA_MS); setInterval(status,1000); setTimeou
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <script src="scanner.js?v=7"></script>
 <script src="ladder.js?v=5"></script>
-<script src="callout.js?v=2"></script>
+<script src="callout.js?v=3"></script>
 </body>
 </html>
